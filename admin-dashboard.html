@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>[Admin] ระบบติดตามสถานะการออกนิเทศ</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { display: flex; height: 100vh; background-color: #f4f6f9; color: #333; }
+        .sidebar { width: 280px; background-color: #2c3e50; color: white; display: flex; flex-direction: column; justify-content: space-between; padding: 20px; flex-shrink: 0; }
+        .user-profile { padding-bottom: 20px; border-bottom: 1px solid #4f5d73; margin-bottom: 20px; }
+        .username { font-size: 18px; font-weight: bold; color: #f1c40f; word-break: break-all; }
+        .status-online { color: #2ecc71; font-size: 14px; margin-top: 5px; display: flex; align-items: center; gap: 5px; }
+        .status-online::before { content: "●"; }
+        .menu-list { list-style: none; flex-grow: 1; }
+        .menu-item { padding: 12px 15px; margin-bottom: 8px; background-color: #34495e; border-radius: 6px; cursor: pointer; transition: 0.3s; }
+        .menu-item:hover, .menu-item.active { background-color: #3498db; }
+        .logout-btn { background-color: #e74c3c; padding: 12px; border-radius: 6px; text-align: center; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .logout-btn:hover { background-color: #c0392b; }
+        .main-content { flex-grow: 1; padding: 30px; overflow-y: auto; }
+        .page-panel { display: none; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+        .page-panel.active { display: block; }
+        h2 { margin-bottom: 25px; color: #2c3e50; border-bottom: 3px solid #3498db; padding-bottom: 10px; }
+        h3 { margin-top: 30px; margin-bottom: 15px; color: #34495e; }
+        .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+        .full-width { grid-column: span 2; }
+        .form-group { display: flex; flex-direction: column; }
+        label { font-weight: 600; margin-bottom: 8px; color: #34495e; font-size: 14px; }
+        input, select, textarea { padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 15px; outline: none; transition: 0.3s; width: 100%; }
+        input:focus, select:focus { border-color: #3498db; box-shadow: 0 0 5px rgba(52,152,219,0.3); }
+        input[readonly] { background-color: #e9ecef; color: #495057; cursor: not-allowed; font-weight: bold; border-color: #ced4da; }
+        .btn-submit { background-color: #2ecc71; color: white; padding: 12px 25px; border: none; border-radius: 6px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 20px; transition: 0.3s; display: inline-block; }
+        .btn-submit:hover { background-color: #27ae60; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; background: white; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; font-size: 14px; }
+        th { background-color: #f8f9fa; color: #555; font-weight: bold; }
+        .btn-edit { background-color: #f1c40f; color: #333; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 12px; }
+        .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 5px; }
+        .dot-green { background-color: #2ecc71; }
+        .dot-blue { background-color: #3498db; }
+        .dot-red { background-color: #e74c3c; }
+        .loading { font-weight: bold; color: #3498db; margin-bottom: 10px; }
+        .user-form-box { background-color: #f8f9fa; padding: 20px; border-radius: 8px; border: 1px solid #e2e8f0; margin-bottom: 30px; }
+    </style>
+</head>
+<body onload="initSystem()">
+    <div class="sidebar">
+        <div>
+            <div class="user-profile">
+                <div class="username" id="displayAdminName">Loading...</div>
+                <div class="status-online">กำลังออนไลน์</div>
+            </div>
+            <ul class="menu-list">
+                <li id="menu-form" class="menu-item active" onclick="switchTab('form-panel')">➕ เพิ่มข้อมูลสถานะการนิเทศ</li>
+                <li id="menu-status" class="menu-item" onclick="switchTab('status-panel')">🔍 ตรวจสอบสถานะ</li>
+                <li id="menu-user" class="menu-item" onclick="switchTab('user-panel')">👤 จัดการผู้ใช้งาน</li>
+            </ul>
+        </div>
+        <div class="logout-btn" onclick="logout()">🚪 ออกจากระบบ</div>
+    </div>
+
+    <div class="main-content">
+        <div id="form-panel" class="page-panel active">
+            <h2 id="formTitle">เพิ่มข้อมูลสถานะการนิเทศสหกิจศึกษา</h2>
+            <form id="supervisionForm" onsubmit="saveData(event)">
+                <div class="form-grid">
+                    <div class="form-group"><label>1. ID การออกนิเทศ (รันอัตโนมัติ):</label><input type="text" id="supId" readonly required></div>
+                    <div class="form-group">
+                        <label>2. คณะฯ:</label>
+                        <select id="faculty" required>
+                            <option value="">-- เลือกคณะ --</option>
+                            <option value="วิทยาศาสตร์">วิทยาศาสตร์</option>
+                            <option value="วิศวกรรมศาสตร์">วิศวกรรมศาสตร์</option>
+                            <option value="ศิลปศาสตร์">ศิลปศาสตร์</option>
+                            <option value="บริหารธุรกิจ">บริหารธุรกิจ</option>
+                            <option value="ครุศาสตร์อุตสาหกรรม">ครุศาสตร์อุตสาหกรรม</option>
+                            <option value="อุตสาหกรรมสิ่งทอ">อุตสาหกรรมสิ่งทอ</option>
+                            <option value="วิทยาลัยนานาชาติ">วิทยาลัยนานาชาติ</option>
+                        </select>
+                    </div>
+                    <div class="form-group"><label>3. สาขาวิชา:</label><input type="text" id="major" placeholder="กรอกสาขาวิชา" required></div>
+                    <div class="form-group"><label>4. ชื่อผู้นิเทศสหกิจศึกษา (ชื่ออาจารย์):</label><input type="text" id="teacher" placeholder="กรอกคำนำหน้าชื่ออาจารย์ เช่น ผศ.ดร..." required></div>
+                    <div class="form-group"><label>5. ชื่อนักศึกษาถูกนิเทศ:</label><input type="text" id="student" placeholder="กรอกคำนำหน้าชื่อนักศึกษา เช่น นาย/นางสาว..." required></div>
+                    <div class="form-group"><label>6. สถานประกอบการ:</label><input type="text" id="company" placeholder="กรอกชื่อสถานประกอบการ" required></div>
+                    <div class="form-group">
+                        <label>7. เอกสารขออนุมัติ สสศ.08:</label>
+                        <select id="doc08" required><option value="">-- เลือกสถานะเอกสาร --</option><option value="ส่งแล้ว">ส่งแล้ว</option><option value="ยังไม่ส่ง">ยังไม่ส่ง</option></select>
+                    </div>
+                    <div class="form-group">
+                        <label>8. รอบการนิเทศ:</label>
+                        <select id="round" required><option value="">-- เลือกรอบ --</option><option value="รอบที่ 1">รอบที่ 1</option><option value="รอบที่ 2">รอบที่ 2</option></select>
+                    </div>
+                    <div class="form-group"><label>9. วันออกนิเทศจริง:</label><input type="date" id="actualDate" required></div>
+                    <div class="form-group">
+                        <label>10. ตรวจสอบวันออกนิเทศ:</label>
+                        <select id="dateStatus" required>
+                            <option value="">-- เลือกสถานะ --</option>
+                            <option value="green">🟢 - ตรงวันขอออกนิเทศ</option>
+                            <option value="blue">🔵 - รอข้อมูล/รอออกนิเทศ</option>
+                            <option value="red">🔴 - ไม่ตรงวัน</option>
+                        </select>
+                    </div>
+                    <div class="form-group full-width">
+                        <label>11. Status สถานะเอกสาร:</label>
+                        <select id="docStatus" required>
+                            <option value="">-- เลือกสถานะ --</option>
+                            <option value="green">🟢 - เอกสารเรียบร้อย</option>
+                            <option value="blue">🔵 - รอข้อมูล</option>
+                            <option value="red">🔴 - ไม่ถูกต้อง</option>
+                        </select>
+                    </div>
+                </div>
+                <button type="submit" class="btn-submit" id="btnSubmitForm">💾 บันทึกข้อมูลไปยังระบบออนไลน์</button>
+                <button type="button" class="btn-submit" id="btnCancelEdit" style="background-color: #95a5a6; display: none; margin-left: 10px;" onclick="cancelEditMode()">ยกเลิกการแก้ไข</button>
+            </form>
+        </div>
+
+        <div id="status-panel" class="page-panel">
+            <h2>🔍 ตรวจสอบสถานะการนิเทศสหกิจศึกษา</h2>
+            <div id="loadingText" class="loading" style="display:none;">⏳ กำลังโหลดข้อมูลล่าสุด...</div>
+            <div style="overflow-x: auto;">
+                <table id="statusTable">
+                    <thead><tr><th>ID</th><th>คณะฯ</th><th>สาขาวิชา</th><th>ผู้นิเทศ</th><th>นักศึกษา</th><th>สถานประกอบการ</th><th>สสศ.08</th><th>รอบ</th><th>วันออกนิเทศ</th><th>ตรวจวัน</th><th>สถานะเอกสาร</th><th>แก้ไขข้อมูล</th></tr></thead>
+                    <tbody id="statusTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="user-panel" class="page-panel">
+            <h2>👤 จัดการผู้ใช้งานในระบบ (User Management)</h2>
+            
+            <div class="user-form-box">
+                <h3 style="margin-top:0; margin-bottom:15px;">➕ เพิ่ม / แก้ไขผู้ใช้งาน</h3>
+                <form id="userForm" onsubmit="saveUser(event)">
+                    <div class="form-grid">
+                        <div class="form-group"><label>Username:</label><input type="text" id="uUsername" placeholder="ชื่อ.นามสกุลตัวแรก" required></div>
+                        <div class="form-group"><label>Password:</label><input type="password" id="uPassword" placeholder="ตั้งรหัสผ่านเริ่มต้น" required></div>
+                        <div class="form-group">
+                            <label>Role (กำหนดสิทธิ์):</label>
+                            <select id="uRole" required>
+                                <option value="">-- เลือกสิทธิ์การใช้งาน --</option>
+                                <option value="Super Admin">Super Admin</option>
+                                <option value="Admin">Admin</option>
+                                <option value="User">User (ทั่วไป)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>สถานะ:</label>
+                            <select id="uStatus" required>
+                                <option value="Active">Active (เปิดใช้งาน)</option>
+                                <option value="Inactive">Inactive (ระงับใช้งาน)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button type="submit" id="btnUserSubmit" class="btn-submit" style="background-color: #3498db;">➕ บันทึกข้อมูลบัญชีลงฐานข้อมูล</button>
+                </form>
+            </div>
+
+            <h3>รายชื่อผู้ใช้งานในระบบทั้งหมด</h3>
+            <table>
+                <thead><tr><th>Username</th><th>Role</th><th>สถานะ</th><th>การจัดการ</th></tr></thead>
+                <tbody id="userTableBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = "https://script.google.com/macros/s/AKfycbxxMX75mDXm1FHLNqkDDeq3nN2NNaM3C5fWFRYQg0tP1XKhDyyMvW4OT-Qku5XOoMQ/exec";
+
+        let currentIdNumber = 690001; 
+        let isEditMode = false; 
+        let globalDataStore = {}; 
+
+        // 🌟 จุดที่ 2: ฟังก์ชันเริ่มระบบ ดึงข้อมูลผู้ใช้มาโชว์ที่แถบซ้าย + โหลดตาราง
+        function initSystem() { 
+            const savedUsername = localStorage.getItem("current_username");
+            const savedRole = localStorage.getItem("current_user_role");
+            if (savedUsername) {
+                document.getElementById("displayAdminName").innerText = `${savedUsername} (${savedRole})`;
+            } else {
+                document.getElementById("displayAdminName").innerText = "Admin_User";
+            }
+            fetchDataFromSheets(); 
+        }
+
+        function fetchDataFromSheets() {
+            document.getElementById('loadingText').style.display = 'block';
+            fetch(API_URL)
+            .then(res => res.json())
+            .then(data => {
+                globalDataStore = data;
+                
+                // คำนวณรัน ID อัตโนมัติ
+                let maxNum = 690000;
+                for (let id in globalDataStore.supervision) {
+                    let num = parseInt(id.replace("oce", ""));
+                    if(num > maxNum) maxNum = num;
+                }
+                currentIdNumber = maxNum + 1;
+                if(!isEditMode) document.getElementById('supId').value = "oce" + currentIdNumber;
+                
+                // วาดตารางข้อมูล
+                renderStatusTable();
+                renderUserTable();
+                document.getElementById('loadingText').style.display = 'none';
+            });
+        }
+
+        function switchTab(panelId) {
+            document.querySelectorAll('.page-panel').forEach(panel => panel.style.display = 'none');
+            document.querySelectorAll('.menu-item').forEach(item => item.classList.remove('active'));
+            document.getElementById(panelId).style.display = 'block';
+            if(panelId === 'form-panel') document.getElementById('menu-form').classList.add('active');
+            if(panelId === 'status-panel') { document.getElementById('menu-status').classList.add('active'); fetchDataFromSheets(); }
+            if(panelId === 'user-panel') { document.getElementById('menu-user').classList.add('active'); fetchDataFromSheets(); }
+        }
+
+        function saveData(event) {
+            event.preventDefault();
+            const id = document.getElementById('supId').value;
+            const payload = {
+                id: id,
+                faculty: document.getElementById('faculty').value,
+                major: document.getElementById('major').value,
+                teacher: document.getElementById('teacher').value,
+                student: document.getElementById('student').value,
+                company: document.getElementById('company').value,
+                doc08: document.getElementById('doc08').value,
+                round: document.getElementById('round').value,
+                actualDate: document.getElementById('actualDate').value,
+                dateStatus: document.getElementById('dateStatus').value,
+                docStatus: document.getElementById('docStatus').value
+            };
+
+            fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) })
+            .then(res => res.json())
+            .then(res => {
+                alert("บันทึกข้อมูลนิเทศออนไลน์สำเร็จ!");
+                document.getElementById('supervisionForm').reset();
+                if(isEditMode) cancelEditMode();
+                fetchDataFromSheets();
+            });
+        }
+
+        function saveUser(event) {
+            event.preventDefault();
+            document.getElementById('btnUserSubmit').innerText = "⏳ กำลังบันทึกบัญชี...";
+            
+            const payload = {
+                action: "manage_user",
+                username: document.getElementById('uUsername').value.trim(),
+                password: document.getElementById('uPassword').value,
+                role: document.getElementById('uRole').value,
+                status: document.getElementById('uStatus').value
+            };
+
+            fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) })
+            .then(res => res.json())
+            .then(res => {
+                alert(`บันทึก/อัปเดตผู้ใช้งานเรียบร้อย!`);
+                document.getElementById('userForm').reset();
+                document.getElementById('btnUserSubmit').innerText = "➕ บันทึกข้อมูลบัญชีลงฐานข้อมูล";
+                fetchDataFromSheets();
+            });
+        }
+
+        // 🌟 จุดที่ 3: แก้ไขการวาดตารางนิเทศ ไม่ให้เป็น undefined โดยเจาะเข้า .supervision
+        function renderStatusTable() {
+            const tbody = document.getElementById('statusTableBody');
+            tbody.innerHTML = ''; 
+            const supervisionData = globalDataStore.supervision;
+            for (let id in supervisionData) {
+                const item = supervisionData[id];
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><b>${id}</b></td><td>${item.faculty}</td><td>${item.major}</td><td>${item.teacher}</td><td>${item.student}</td><td>${item.company}</td><td>${item.doc08}</td><td>${item.round}</td><td>${item.actualDate}</td>
+                    <td><span class="dot dot-${item.dateStatus}"></span></td><td><span class="dot dot-${item.docStatus}"></span></td>
+                    <td><button class="btn-edit" onclick="loadEditData('${id}')">✏️</button></td>
+                `;
+                tbody.appendChild(tr);
+            }
+        }
+
+        // 🌟 จุดที่ 4: แก้ไขการวาดตารางผู้ใช้ ไม่ให้เป็น undefined โดยเจาะเข้า .users
+        function renderUserTable() {
+            const tbody = document.getElementById('userTableBody');
+            tbody.innerHTML = '';
+            const usersData = globalDataStore.users;
+            for(let username in usersData) {
+                const item = usersData[username];
+                const tr = document.createElement('tr');
+                const statusColor = item.status === "Active" ? "green" : "red";
+                tr.innerHTML = `
+                    <td>${username}</td>
+                    <td>${item.role}</td>
+                    <td style="color:${statusColor}; font-weight:bold;">${item.status}</td>
+                    <td><button class="btn-edit" onclick="loadEditUser('${username}')">✏️ แก้ไขสิทธิ์</button></td>
+                `;
+                tbody.appendChild(tr);
+            }
+        }
+
+        function loadEditUser(username) {
+            const user = globalDataStore.users[username];
+            document.getElementById('uUsername').value = username;
+            document.getElementById('uPassword').value = user.password;
+            document.getElementById('uRole').value = user.role;
+            document.getElementById('uStatus').value = user.status;
+            alert(`ดึงข้อมูลคุณ ${username} มาที่ฟอร์มด้านบนแล้ว สามารถแก้ไขแล้วกดบันทึกทับได้เลยครับ`);
+        }
+
+        function loadEditData(id) {
+            const item = globalDataStore.supervision[id];
+            isEditMode = true;
+            document.getElementById('formTitle').innerText = `✏️ แก้ไขข้อมูลสถานะ ID: ${id}`;
+            document.getElementById('supId').value = id;
+            document.getElementById('faculty').value = item.faculty;
+            document.getElementById('major').value = item.major;
+            document.getElementById('teacher').value = item.teacher;
+            document.getElementById('student').value = item.student;
+            document.getElementById('company').value = item.company;
+            document.getElementById('doc08').value = item.doc08;
+            document.getElementById('round').value = item.round;
+            document.getElementById('actualDate').value = item.actualDate;
+            document.getElementById('dateStatus').value = item.dateStatus;
+            document.getElementById('docStatus').value = item.docStatus;
+            switchTab('form-panel');
+        }
+
+        function cancelEditMode() { isEditMode = false; document.getElementById('supervisionForm').reset(); fetchDataFromSheets(); }
+        
+        function logout() { 
+            alert('ออกจากระบบสำเร็จ'); 
+            localStorage.clear(); // ล้างข้อมูลความจำล็อกอินข้ามหน้า
+            window.location.href="index.html"; 
+        }
+    </script>
+</body>
+</html>

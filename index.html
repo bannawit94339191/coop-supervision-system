@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>เข้าสู่ระบบ - ระบบติดตามสถานะการออกนิเทศสหกิจศึกษา</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { display: flex; justify-content: center; align-items: center; height: 100vh; background: linear-gradient(135deg, #2c3e50, #3498db); }
+        .login-card { background: white; padding: 40px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.15); width: 100%; max-width: 400px; text-align: center; }
+        .logo-title { color: #2c3e50; font-size: 24px; font-weight: bold; margin-bottom: 5px; }
+        .logo-subtitle { color: #7f8c8d; font-size: 14px; margin-bottom: 30px; }
+        .form-group { text-align: left; margin-bottom: 20px; }
+        label { display: block; font-weight: 600; margin-bottom: 8px; color: #34495e; font-size: 14px; }
+        input { width: 100%; padding: 12px; border: 2px solid #ddd; border-radius: 8px; font-size: 15px; outline: none; transition: 0.3s; }
+        input:focus { border-color: #3498db; box-shadow: 0 0 8px rgba(52,152,219,0.2); }
+        .btn-login { width: 100%; background-color: #3498db; color: white; padding: 12px; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; transition: 0.3s; margin-top: 10px; }
+        .btn-login:hover { background-color: #2980b9; }
+        .links-container { margin-top: 20px; font-size: 14px; }
+        .action-link { color: #3498db; text-decoration: none; font-weight: 600; }
+        .action-link:hover { text-decoration: underline; }
+        .error-message { color: #e74c3c; font-size: 14px; margin-bottom: 15px; display: none; font-weight: bold; }
+        .loading-text { color: #3498db; font-size: 14px; margin-bottom: 15px; display: block; font-weight: bold; }
+    </style>
+</head>
+<body onload="preloadDatabase()">
+    <div class="login-card">
+        <div class="logo-title">สำนักงานสหกิจศึกษา</div>
+        <div class="logo-subtitle">ระบบติดตามสถานะการออกนิเทศสหกิจศึกษา</div>
+        <div id="loadingStatus" class="loading-text">⏳ กำลังเชื่อมต่อระบบฐานข้อมูลความปลอดภัย...</div>
+        <div id="errorMsg" class="error-message">❌ Username หรือ Password ไม่ถูกต้อง หรือบัญชีถูกระงับ</div>
+        <form onsubmit="handleLogin(event)">
+            <div class="form-group">
+                <label>Username:</label>
+                <input type="text" id="username" placeholder="กรอกชื่อผู้ใช้งาน" required disabled>
+            </div>
+            <div class="form-group">
+                <label>Password:</label>
+                <input type="password" id="password" placeholder="กรอกรหัสผ่าน" required disabled>
+            </div>
+            <button type="submit" id="btnLogin" class="btn-login" disabled>🔒 เข้าสู่ระบบ</button>
+        </form>
+        <div class="links-container"><a href="change-password.html" class="action-link">🔄 เปลี่ยนรหัสผ่าน</a></div>
+    </div>
+
+    <script>
+        const API_URL = "https://script.google.com/macros/s/AKfycbxxMX75mDXm1FHLNqkDDeq3nN2NNaM3C5fWFRYQg0tP1XKhDyyMvW4OT-Qku5XOoMQ/exec";
+        let localUserStore = {};
+
+        function preloadDatabase() {
+            fetch(API_URL)
+            .then(res => res.json())
+            .then(data => {
+                localUserStore = data.users;
+                document.getElementById("loadingStatus").style.display = "none";
+                document.getElementById("username").disabled = false;
+                document.getElementById("password").disabled = false;
+                document.getElementById("btnLogin").disabled = false;
+            }).catch(err => {
+                document.getElementById("loadingStatus").innerText = "❌ เกิดข้อผิดพลาดในการเชื่อมต่อฐานข้อมูล";
+                console.error(err);
+            });
+        }
+
+        function handleLogin(event) {
+            event.preventDefault();
+            const userInput = document.getElementById("username").value.trim();
+            const passwordInput = document.getElementById("password").value;
+            const errorMsg = document.getElementById("errorMsg");
+
+            if (localUserStore[userInput] && 
+                localUserStore[userInput].password === passwordInput && 
+                localUserStore[userInput].status === "Active") {
+                
+                errorMsg.style.display = "none";
+                const userRole = localUserStore[userInput].role;
+                
+                // 🌟 บันทึกชื่อและสิทธิ์ลงในความจำเบราว์เซอร์ เพื่อส่งไปแสดงหน้าถัดไป
+                localStorage.setItem("current_username", userInput);
+                localStorage.setItem("current_user_role", userRole);
+                
+                alert(`ยินดีต้อนรับคุณ ${userInput} (สิทธิ์: ${userRole})`);
+                
+                if(userRole === "Super Admin" || userRole === "Admin") {
+                    window.location.href = "admin-dashboard.html";
+                } else {
+                    window.location.href = "user-dashboard.html";
+                }
+            } else {
+                errorMsg.style.display = "block";
+            }
+        }
+    </script>
+</body>
+</html>

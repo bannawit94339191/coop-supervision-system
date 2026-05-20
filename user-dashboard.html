@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>[User] ระบบติดตามสถานะการออกนิเทศ</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { display: flex; height: 100vh; background-color: #f4f6f9; color: #333; }
+        .sidebar { width: 280px; background-color: #2c3e50; color: white; display: flex; flex-direction: column; justify-content: space-between; padding: 20px; flex-shrink: 0; }
+        .user-profile { padding-bottom: 20px; border-bottom: 1px solid #4f5d73; margin-bottom: 20px; }
+        .username { font-size: 18px; font-weight: bold; color: #f1c40f; word-break: break-all; }
+        .status-online { color: #2ecc71; font-size: 14px; margin-top: 5px; display: flex; align-items: center; gap: 5px; }
+        .status-online::before { content: "●"; }
+        .menu-list { list-style: none; flex-grow: 1; }
+        .menu-item { padding: 12px 15px; margin-bottom: 8px; background-color: #34495e; border-radius: 6px; cursor: pointer; transition: 0.3s; }
+        .menu-item.active { background-color: #3498db; }
+        .logout-btn { background-color: #e74c3c; padding: 12px; border-radius: 6px; text-align: center; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .logout-btn:hover { background-color: #c0392b; }
+        .main-content { flex-grow: 1; padding: 30px; overflow-y: auto; }
+        .page-panel { background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+        h2 { margin-bottom: 20px; color: #2c3e50; border-bottom: 3px solid #3498db; padding-bottom: 10px; }
+        .search-container { margin-bottom: 25px; }
+        .search-input { width: 100%; padding: 12px 15px; border: 2px solid #ddd; border-radius: 8px; font-size: 16px; outline: none; }
+        .search-input:focus { border-color: #3498db; box-shadow: 0 0 8px rgba(52,152,219,0.2); }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { padding: 14px; text-align: left; border-bottom: 1px solid #eee; }
+        th { background-color: #f8f9fa; color: #555; font-weight: bold; }
+        .id-link { color: #3498db; font-weight: bold; cursor: pointer; text-decoration: underline; }
+        .back-btn { background-color: #7f8c8d; color: white; padding: 8px 15px; border: none; border-radius: 4px; cursor: pointer; margin-bottom: 20px; font-weight: bold; }
+        .detail-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-top: 15px; }
+        .detail-item { padding: 12px; background: #f8f9fa; border-radius: 6px; border-left: 4px solid #bdc3c7; }
+        .detail-item.full { grid-column: span 2; }
+        .detail-label { font-size: 13px; color: #7f8c8d; font-weight: bold; margin-bottom: 5px; }
+        .detail-value { font-size: 16px; font-weight: 600; color: #2c3e50; display: flex; align-items: center; gap: 8px; }
+        .badge { padding: 5px 12px; border-radius: 20px; color: white; font-weight: bold; font-size: 14px; display: inline-block; }
+        .badge-green { background-color: #2ecc71; }
+        .badge-blue { background-color: #3498db; }
+        .badge-red { background-color: #e74c3c; }
+        .loading { font-weight: bold; color: #3498db; margin-bottom: 15px; }
+    </style>
+</head>
+<body onload="initUserDashboard()">
+    <div class="sidebar">
+        <div>
+            <div class="user-profile">
+                <div class="username" id="displayUsername">Loading...</div>
+                <div class="status-online">กำลังออนไลน์</div>
+            </div>
+            <ul class="menu-list"><li class="menu-item active">📄 ตรวจสอบสถานะการนิเทศ</li></ul>
+        </div>
+        <div class="logout-btn" onclick="logout()">🚪 ออกจากระบบ</div>
+    </div>
+
+    <div class="main-content">
+        <div id="listView" class="page-panel">
+            <h2>ตรวจสอบสถานะการนิเทศสหกิจศึกษา (ระบบออนไลน์)</h2>
+            <div id="loadStatus" class="loading">⏳ กำลังดึงข้อมูลล่าสุด...</div>
+            <div class="search-container">
+                <input type="text" id="searchInput" class="search-input" onkeyup="filterTable()" placeholder="🔍 ค้นหาจาก ID, ชื่ออาจารย์, ชื่อนักศึกษา, คณะ...">
+            </div>
+            <table id="dataTable">
+                <thead><tr><th>ID การออกนิเทศ</th><th>คณะฯ</th><th>สาขาวิชา</th><th>ชื่อผู้นิเทศ</th><th>ชื่อนักศึกษา</th><th>สถานประกอบการ</th></tr></thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+
+        <div id="detailView" class="page-panel" style="display: none;">
+            <button class="back-btn" onclick="showListView()"> 🏡 กลับไปหน้าค้นหา</button>
+            <h2>รายละเอียดสถานะการออกนิเทศ ID: <span id="detId" style="color: #3498db;"></span></h2>
+            <div class="detail-grid">
+                <div class="detail-item"><div class="detail-label">2. คณะฯ</div><div class="detail-value" id="detFaculty"></div></div>
+                <div class="detail-item"><div class="detail-label">3. สาขาวิชา</div><div class="detail-value" id="detMajor"></div></div>
+                <div class="detail-item"><div class="detail-label">4. ชื่อผู้นิเทศ (อาจารย์)</div><div class="detail-value" id="detTeacher"></div></div>
+                <div class="detail-item"><div class="detail-label">5. ชื่อนักศึกษาถูกนิเทศ</div><div class="detail-value" id="detStudent"></div></div>
+                <div class="detail-item"><div class="detail-label">6. สถานประกอบการ</div><div class="detail-value" id="detCompany"></div></div>
+                <div class="detail-item"><div class="detail-label">7. เอกสารขออนุมัติ สสศ.08</div><div class="detail-value" id="detDoc08"></div></div>
+                <div class="detail-item"><div class="detail-label">8. รอบการนิเทศ</div><div class="detail-value" id="detRound"></div></div>
+                <div class="detail-item"><div class="detail-label">9. วันออกนิเทศจริง</div><div class="detail-value" id="detActualDate"></div></div>
+                <div class="detail-item"><div class="detail-label">10. ตรวจสอบวันออกนิเทศ</div><div class="detail-value" id="detDateStatus"></div></div>
+                <div class="detail-item"><div class="detail-label">11. Status สถานะเอกสาร</div><div class="detail-value" id="detDocStatus"></div></div>
+                <div class="detail-item full" style="border-left: 4px solid #e74c3c; background-color: #fdf2f2;">
+                    <div class="detail-label" style="color: #c0392b;">12. หมายเหตุ</div>
+                    <div class="detail-value" id="detNote">-</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = "https://script.google.com/macros/s/AKfycbxxMX75mDXm1FHLNqkDDeq3nN2NNaM3C5fWFRYQg0tP1XKhDyyMvW4OT-Qku5XOoMQ/exec";
+        let onlineDatabase = {};
+
+        function initUserDashboard() {
+            // 🌟 ดึงชื่อผู้ใช้ที่จำไว้มาแสดงตรงแถบเมนู
+            const savedUsername = localStorage.getItem("current_username");
+            if (savedUsername) {
+                document.getElementById("displayUsername").innerText = savedUsername;
+            } else {
+                document.getElementById("displayUsername").innerText = "Guest_User";
+            }
+            loadOnlineData();
+        }
+
+        function loadOnlineData() {
+            fetch(API_URL)
+            .then(res => res.json())
+            .then(data => {
+                onlineDatabase = data.supervision; // 🌟 แก้ไข: เจาะเข้าไปดึงก้อนข้อมูลนิเทศโดยตรง ป้องกันข้อผิดพลาด undefined
+                renderUserTable();
+                document.getElementById('loadStatus').style.display = 'none';
+            });
+        }
+
+        function renderUserTable() {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+            for(let id in onlineDatabase) {
+                const item = onlineDatabase[id];
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><span class="id-link" onclick="showDetailView('${id}')">${id}</span></td>
+                    <td>${item.faculty}</td><td>${item.major}</td><td>${item.teacher}</td><td>${item.student}</td><td>${item.company}</td>
+                `;
+                tbody.appendChild(tr);
+            }
+        }
+
+        function filterTable() {
+            const input = document.getElementById("searchInput").value.toUpperCase();
+            const tr = document.getElementById("dataTable").getElementsByTagName("tr");
+            for (let i = 1; i < tr.length; i++) {
+                if ((tr[i].textContent || tr[i].innerText).toUpperCase().indexOf(input) > -1) tr[i].style.display = "";
+                else tr[i].style.display = "none";
+            }
+        }
+
+        function showDetailView(id) {
+            const data = onlineDatabase[id];
+            if (!data) return;
+            document.getElementById("listView").style.display = "none";
+            document.getElementById("detailView").style.display = "block";
+            document.getElementById("detId").innerText = id;
+            document.getElementById("detFaculty").innerText = data.faculty;
+            document.getElementById("detMajor").innerText = data.major;
+            document.getElementById("detTeacher").innerText = data.teacher;
+            document.getElementById("detStudent").innerText = data.student;
+            document.getElementById("detCompany").innerText = data.company;
+            document.getElementById("detDoc08").innerText = data.doc08;
+            document.getElementById("detRound").innerText = data.round;
+            document.getElementById("detActualDate").innerText = data.actualDate;
+
+            const dateBox = document.getElementById("detDateStatus");
+            if(data.dateStatus==='green') dateBox.innerHTML = '🟢 <span class="badge badge-green">ตรงวันขอออกนิเทศ</span>';
+            else if(data.dateStatus==='blue') dateBox.innerHTML = '🔵 <span class="badge badge-blue">รอข้อมูล</span>';
+            else dateBox.innerHTML = '🔴 <span class="badge badge-red">ไม่ตรงวัน</span>';
+
+            const docBox = document.getElementById("detDocStatus");
+            if(data.docStatus==='green') docBox.innerHTML = '🟢 <span class="badge badge-green">เอกสารเรียบร้อย</span>';
+            else if(data.docStatus==='blue') docBox.innerHTML = '🔵 <span class="badge badge-blue">รอข้อมูล</span>';
+            else docBox.innerHTML = '🔴 <span class="badge badge-red">ไม่ถูกต้อง</span>';
+
+            document.getElementById("detNote").innerHTML = (data.dateStatus==='red' && data.docStatus==='red') ? '<span style="color:red">🔴 ติดต่อเจ้าหน้าที่สหกิจศึกษา</span>' : '-';
+        }
+
+        function showListView() { document.getElementById("listView").style.display = "block"; document.getElementById("detailView").style.display = "none"; loadOnlineData(); }
+        
+        function logout() { 
+            alert('ออกจากระบบสำเร็จ'); 
+            localStorage.clear(); // ล้างข้อมูลบัญชีที่ค้างในระบบออก
+            window.location.href="index.html"; 
+        }
+    </script>
+</body>
+</html>
